@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FaceGuard v3 - Biometric Screen Lock</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar-shell">
+      <div class="brand">
+        <h1>🛡️ FACEGUARD</h1>
+        <div class="subtitle" id="versionLabel">v3.1.0 • HTML Biometric Shield</div>
+        <div class="profile-badge missing" id="profileBadge">○ Biometric Profile: Checking...</div>
+      </div>
+
+      <div class="sidebar-scroll">
+        <div class="profiles-section">
+          <div class="section-header-row">
+            <div class="section-label" style="margin-bottom:0;">User Profiles</div>
+            <button type="button" class="btn-mini" id="newProfileBtn">➕ Add</button>
+          </div>
+          <div class="profiles-list" id="profilesList">
+            <div class="profile-empty">No user profile registered yet.</div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Lock &amp; Unlock Architecture</div>
+          <div class="segmented" id="lockModeSeg">
+            <button type="button" data-mode="shield">Shield</button>
+            <button type="button" data-mode="hybrid">Hybrid</button>
+            <button type="button" data-mode="native">Native</button>
+          </div>
+        </div>
+
+        <div class="row-field">
+          <label for="cameraSelect">Webcam</label>
+          <select id="cameraSelect"><option value="0">Camera 0</option></select>
+        </div>
+
+        <div class="row-field">
+          <label for="qualitySelect">Quality</label>
+          <select id="qualitySelect">
+            <option value="640x480">480p Fast</option>
+            <option value="1280x720" selected>720p HD</option>
+            <option value="1920x1080">1080p Full HD</option>
+          </select>
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header"><span>Grace Period</span><span id="graceVal">5s</span></div>
+          <input type="range" id="graceSlider" min="1" max="60" step="1" value="5">
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header"><span>Detection Confidence</span><span id="sensVal">50%</span></div>
+          <input type="range" id="sensSlider" min="0.1" max="0.9" step="0.1" value="0.5">
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-header"><span>ID Match Limit (lower=stricter)</span><span id="threshVal">85</span></div>
+          <input type="range" id="threshSlider" min="40" max="130" step="5" value="85">
+        </div>
+
+        <label class="switch-row">
+          <span>Live Camera Preview</span>
+          <span class="switch"><input type="checkbox" id="previewSwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Snooper / Shoulder-Surfing</span>
+          <span class="switch"><input type="checkbox" id="privacySwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Unauthorized Person Lock</span>
+          <span class="switch"><input type="checkbox" id="identitySwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Studio Image &amp; Low-Light Boost</span>
+          <span class="switch"><input type="checkbox" id="lowlightSwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Anti-Spoof Liveness Check</span>
+          <span class="switch"><input type="checkbox" id="livenessSwitch"><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Eye &amp; Gaze Tracking</span>
+          <span class="switch"><input type="checkbox" id="eyeTrackingSwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Lock When Looking Away</span>
+          <span class="switch"><input type="checkbox" id="gazeLockSwitch"><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Log Intruder Snapshots</span>
+          <span class="switch"><input type="checkbox" id="logIntruderSwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Face Unlock on Window Open</span>
+          <span class="switch"><input type="checkbox" id="faceUnlockOpenSwitch" checked><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Auto-Start Monitoring</span>
+          <span class="switch"><input type="checkbox" id="autostartSwitch"><span class="slider-toggle"></span></span>
+        </label>
+        <label class="switch-row">
+          <span>Launch on Windows Login</span>
+          <span class="switch"><input type="checkbox" id="startupSwitch"><span class="slider-toggle"></span></span>
+        </label>
+
+        <div class="btn-row">
+          <button type="button" class="btn btn-accent-outline" id="learnBtn">📸 REGISTER ALL ANGLES</button>
+          <button type="button" class="btn btn-emerald-outline" id="angleBtn">➕ ADD</button>
+        </div>
+
+        <div class="quick-angles">
+          <div class="section-label" style="margin-bottom:4px;">Add Specific Angle</div>
+          <div class="quick-angle-grid">
+            <button type="button" class="btn-angle" data-add-angle="down">⬇️ Look Down</button>
+            <button type="button" class="btn-angle" data-add-angle="up">⬆️ Look Up</button>
+            <button type="button" class="btn-angle" data-add-angle="left">⬅️ Look Left</button>
+            <button type="button" class="btn-angle" data-add-angle="right">➡️ Look Right</button>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-dim" id="changePinBtn">🔑 CHANGE SECURITY PIN</button>
+        <div id="winVaultCard" style="border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--card-dark);font-size:11px;display:flex;flex-direction:column;gap:6px;">
+          <div style="color:var(--text-dim);font-weight:600;text-transform:uppercase;letter-spacing:.4px;">Windows Lock Integration</div>
+          <div id="winVaultText" style="color:var(--text);">Checking Windows Logon status...</div>
+          <button type="button" class="btn btn-dim" id="linkWinBtn">🪟 LINK WINDOWS ACCOUNT</button>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button type="button" class="btn btn-danger" id="lockNowBtn">🔒 LOCK PC NOW</button>
+        <button type="button" class="btn btn-primary" id="startStopBtn">START MONITORING</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="status-banner">
+        <div class="status-text" id="statusText">SYSTEM READY</div>
+        <div class="telemetry">
+          <span class="pill" id="pillRes">RES: --</span>
+          <span class="pill" id="pillFps">FPS: --</span>
+          <span class="pill" id="pillLight">ISP: --</span>
+          <span class="pill" id="pillEyes">EYES: --</span>
+          <span class="pill" id="pillBackend">ID: --</span>
+          <span class="pill" id="pillMatch">MATCH: --</span>
+          <span class="pill" id="pillCp">WIN LOGON: --</span>
+        </div>
+      </div>
+
+      <div class="viewport">
+        <img id="videoStream" alt="Live Camera Feed">
+        <div class="viewport-placeholder" id="videoPlaceholder">
+          CAMERA INACTIVE<br>Press <strong>START MONITORING</strong> to begin
+        </div>
+      </div>
+
+      <div class="events-panel">
+        <div class="section-label">Security Event Log</div>
+        <ul class="events-list" id="eventsList">
+          <li>No security events logged yet.</li>
+        </ul>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal-card">
+      <h3 style="color: var(--accent);">🔑 Change Security PIN</h3>
+      <p style="font-size: 12px; color: var(--text-dim);">Enter 4 to 12 numeric digits (stored salted &amp; hashed).</p>
+      <input type="password" id="newPinInput" inputmode="numeric" maxlength="12" placeholder="••••">
+      <div class="modal-err" id="pinModalErr"></div>
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" style="flex:1;" id="savePinBtn">SAVE PIN</button>
+        <button type="button" class="btn btn-dim" style="width:90px;" id="cancelPinBtn">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="windowLockOverlay">
+    <div class="lock-overlay-inner">
+      <div class="scanner-ring" id="overlayRing">
+        <div class="scanner-sweep" id="overlaySweep"></div>
+        <span style="font-size: 36px;">🛡️</span>
+      </div>
+      <div class="lock-title" id="overlayTitle">🛡️ FACEGUARD BIOMETRIC LOCK</div>
+      <div class="lock-status" id="overlayStatus">LOOK AT CAMERA TO UNLOCK</div>
+      <div class="modal-card" style="width: 340px;">
+        <p style="font-size: 12px; color: var(--text-dim);">Or enter Security PIN to unlock</p>
+        <input type="password" id="overlayPinInput" inputmode="numeric" maxlength="12" placeholder="••••">
+        <div class="modal-err" id="overlayPinErr"></div>
+        <button type="button" class="btn btn-primary" id="overlayPinBtn">UNLOCK WITH PIN</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="registerWizardModal">
+    <div class="modal-card wizard-card">
+      <h3 style="color: var(--accent);" id="wizardTitle">👤 User Profile &amp; 5-Angle Face Registration</h3>
+      <p style="font-size: 12px; color: var(--text-dim);" id="wizardSubtitle">
+        Register your profile across all 5 head angles (Center, Left, Right, Up, Down) for accurate unlock.
+      </p>
+
+      <div id="wizardSetupStep" class="wizard-step">
+        <label class="wizard-field">
+          <span>User Name</span>
+          <input type="text" id="regNameInput" maxlength="40" placeholder="Enter your name (e.g. Alex)" value="Owner">
+        </label>
+        <label class="wizard-field">
+          <span>Windows Account Binding (optional, for Win+L)</span>
+          <input type="text" id="regWinAccountInput" maxlength="80" placeholder="e.g. kapoo or email@outlook.com (blank = any)">
+        </label>
+        <label class="wizard-field">
+          <span>Capture Angles</span>
+          <select id="regAnglesSelect">
+            <option value="all" selected>All 5 Angles (Center, Left, Right, Up, Down)</option>
+            <option value="down">Look Down Only</option>
+            <option value="up">Look Up Only</option>
+            <option value="left">Look Left Only</option>
+            <option value="right">Look Right Only</option>
+            <option value="center">Look Center Only</option>
+          </select>
+        </label>
+        <label class="wizard-field">
+          <span>Security PIN (optional, 4–12 digits)</span>
+          <input type="password" id="regPinInput" inputmode="numeric" maxlength="12" placeholder="Leave blank to keep current">
+        </label>
+        <div class="modal-err" id="regSetupErr"></div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" style="flex:1;" id="startRegBtn">START 5-ANGLE SCAN</button>
+          <button type="button" class="btn btn-dim" style="width:95px;" id="skipRegBtn">LATER</button>
+        </div>
+      </div>
+
+      <div id="wizardCaptureStep" class="wizard-step" style="display:none;">
+        <div class="wizard-video-wrap">
+          <img id="wizardStream" alt="Registration Camera Preview">
+        </div>
+        <div class="angle-pills" id="anglePills">
+          <span class="angle-pill" data-angle="center">CENTER</span>
+          <span class="angle-pill" data-angle="left">LOOK LEFT</span>
+          <span class="angle-pill" data-angle="right">LOOK RIGHT</span>
+          <span class="angle-pill" data-angle="up">LOOK UP</span>
+          <span class="angle-pill" data-angle="down">LOOK DOWN</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" id="regProgressBar"></div></div>
+        <div class="wizard-hint" id="regHintText">Look straight at the camera...</div>
+        <button type="button" class="btn btn-dim" id="cancelRegBtn">CANCEL REGISTRATION</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

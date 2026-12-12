@@ -1,0 +1,32 @@
+# Python / Virtual Environments / Caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Private biometric data, logs, and local config
+profiles/
+logs/
+face_guard_config.json
+face_model.xml
+face_embeddings.npz
+
+# Downloaded ML weights (auto-fetched on first run)
+*.tflite
+*.task
+*.onnx
+
+# Native C++ build outputs (rebuild with native_credential_provider/build_cp.bat)
+native_credential_provider/build/
+*.obj
+*.lib
+*.exp
+*.dll
+*.exe
+
+# Local packaging & unrelated build outputs
+build/
+dist/
+release/
+ScreenTimeTracker.spec
+runcode.json

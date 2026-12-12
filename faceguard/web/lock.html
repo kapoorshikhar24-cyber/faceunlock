@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FaceGuard Security Shield</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body class="lock-body">
+  <div class="scanner-ring" id="ring">
+    <div class="scanner-sweep" id="sweep"></div>
+    <span style="font-size: 38px;">🛡️</span>
+  </div>
+
+  <div class="lock-title" id="lockTitle">🛡️ FACEGUARD BIOMETRIC LOCK</div>
+  <div class="lock-status" id="lockStatus">LOOK AT CAMERA TO UNLOCK</div>
+
+  <div class="pin-box" id="pinBox">
+    <h3 id="pinHeader" style="color: var(--accent);">ENTER SECURITY PIN</h3>
+    <p id="pinSub" style="font-size: 12px; color: var(--text-dim);">Enter your security PIN to unlock</p>
+    <input type="password" id="pinInput" inputmode="numeric" maxlength="12" placeholder="••••">
+    <div class="modal-err" id="pinErr"></div>
+    <div class="btn-row">
+      <button type="button" class="btn btn-primary" style="flex:1;" id="pinSubmitBtn">OVERRIDE &amp; UNLOCK</button>
+      <button type="button" class="btn btn-dim" style="width:90px;" id="pinCancelBtn">CANCEL</button>
+    </div>
+  </div>
+
+  <div class="lock-hint">Press [ P ] or [ ENTER ] for Manual PIN Override</div>
+
+  <script>
+    const ring = document.getElementById("ring");
+    const sweep = document.getElementById("sweep");
+    const lockTitle = document.getElementById("lockTitle");
+    const lockStatus = document.getElementById("lockStatus");
+    const pinBox = document.getElementById("pinBox");
+    const pinHeader = document.getElementById("pinHeader");
+    const pinSub = document.getElementById("pinSub");
+    const pinInput = document.getElementById("pinInput");
+    const pinErr = document.getElementById("pinErr");
+    const pinCancelBtn = document.getElementById("pinCancelBtn");
+
+    let isIntruderLock = false;
+    let disconnectStrikes = 0;
+
+    function closeLockWindow() {
+      try {
+        window.open("", "_self");
+        window.close();
+      } catch (_) {}
+    }
+
+    function openPinBox() {
+      pinBox.classList.add("visible");
+      pinCancelBtn.style.display = isIntruderLock ? "none" : "inline-block";
+      pinHeader.textContent = isIntruderLock ? "🔑 MANUAL PIN OVERRIDE" : "ENTER SECURITY PIN";
+      pinHeader.style.color = isIntruderLock ? "var(--warn)" : "var(--accent)";
+      pinSub.textContent = isIntruderLock
+        ? "Enter your PIN to bypass intruder lock & resume"
+        : "Enter your security PIN to unlock";
+      pinInput.focus();
+    }
+
+    function closePinBox() {
+      if (!isIntruderLock) {
+        pinBox.classList.remove("visible");
+        pinErr.textContent = "";
+      }
+    }
+
+    const fgToken = document.querySelector('meta[name="fg-token"]')?.content || "";
+
+    async function submitPin() {
+      const res = await fetch("/api/unlock_pin", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(fgToken ? { "X-FaceGuard-Token": fgToken } : {}),
+        },
+        body: JSON.stringify({ pin: pinInput.value }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        window.close();
+      } else {
+        pinErr.textContent = data.message ? `❌ ${data.message}` : "❌ INCORRECT PIN — TRY AGAIN";
+        pinInput.value = "";
+        pinInput.focus();
+      }
+    }
+
+    document.getElementById("pinSubmitBtn").addEventListener("click", submitPin);
+    pinCancelBtn.addEventListener("click", closePinBox);
+    pinInput.addEventListener("input", () => (pinErr.textContent = ""));
+    pinInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") submitPin();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if ((e.key === "p" || e.key === "P" || e.key === "Enter") && !pinBox.classList.contains("visible")) {
+        openPinBox();
+      } else if (e.key === "Escape") {
+        closePinBox();
+      }
+    });
+
+    async function pollLock() {
+      try {
+        const res = await fetch("/api/lock_status", { cache: "no-store" });
+        const st = await res.json();
+        disconnectStrikes = 0;
+        if (st.shutting_down || !st.is_locked) {
+          closeLockWindow();
+          return;
+        }
+        isIntruderLock = !!st.is_intruder;
+        lockTitle.textContent = isIntruderLock ? "🚨 SNOOPER / INTRUDER DETECTED!" : "🛡️ FACEGUARD BIOMETRIC LOCK";
+        lockTitle.style.color = isIntruderLock ? "var(--critical)" : "var(--text)";
+        lockStatus.textContent = st.status_text;
+        lockStatus.style.color = st.status_color;
+        const c = st.verified ? "var(--emerald)" : st.status_color;
+        ring.style.borderColor = c;
+        sweep.style.borderTopColor = c;
+        if (isIntruderLock && !pinBox.classList.contains("visible")) {
+          openPinBox();
+        }
+      } catch (_) {
+        disconnectStrikes += 1;
+        if (disconnectStrikes >= 2) {
+          closeLockWindow();
+        }
+      }
+    }
+
+    setInterval(pollLock, 200);
+    pollLock();
+  </script>
+</body>
+</html>
