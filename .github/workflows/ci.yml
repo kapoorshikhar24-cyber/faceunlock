@@ -1,0 +1,26 @@
+name: FaceGuard CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-python:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Build native Windows Credential Provider
+        run: cmd /c "native_credential_provider\build_cp.bat"
+      - name: Run unit tests
+        run: python -m pytest tests/test_faceguard_v3.py -v
+      - name: Smoke check CLI entrypoint
+        run: python face_screen_lock_v3.py --check

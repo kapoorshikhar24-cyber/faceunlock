@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "faceguard"
+version = "3.1.0"
+description = "Biometric screen lock with SFace embeddings, MediaPipe eye tracking, HTML dashboard, and native Windows Credential Provider"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "mediapipe>=0.10.0",
+  "numpy>=2.0.0",
+  "opencv-contrib-python>=4.10.0",
+  "pillow>=10.0.0",
+  "pystray>=0.19.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+faceguard = "faceguard.app:main"
+
+[tool.setuptools.packages.find]
+include = ["faceguard*"]
+
+[tool.setuptools.package-data]
+faceguard = ["web/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"

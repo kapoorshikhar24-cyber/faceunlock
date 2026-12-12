@@ -24,7 +24,8 @@ native_credential_provider/build/
 *.dll
 *.exe
 
-# Local packaging & unrelated build outputs
+# Local packaging, legacy backups & unrelated build outputs
+legacy/
 build/
 dist/
 release/

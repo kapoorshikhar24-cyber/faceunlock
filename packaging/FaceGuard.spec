@@ -1,14 +1,18 @@
 # -*- mode: python ; coding: utf-8 -*-
+from pathlib import Path
+
+ROOT = Path(SPECPATH).resolve().parent
+datas = [(str(ROOT / 'faceguard' / 'web'), 'faceguard/web')]
+for model_name in ('face_detector.tflite', 'face_landmarker.task', 'face_recognition_sface_2021dec.onnx'):
+    model_path = ROOT / model_name
+    if model_path.is_file():
+        datas.append((str(model_path), '.'))
 
 a = Analysis(
-    ['face_screen_lock_v3.py'],
-    pathex=[],
+    [str(ROOT / 'face_screen_lock_v3.py')],
+    pathex=[str(ROOT)],
     binaries=[],
-    datas=[
-        ('face_detector.tflite', '.'),
-        ('face_landmarker.task', '.'),
-        ('faceguard/web', 'faceguard/web'),
-    ],
+    datas=datas,
     hiddenimports=['pystray._win32'],
     hookspath=[],
     hooksconfig={},

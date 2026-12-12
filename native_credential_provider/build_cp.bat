@@ -16,10 +16,11 @@ call "%VCVARS%" || exit /b 1
 if not exist build mkdir build
 
 cl /nologo /std:c++17 /O2 /EHsc /W4 /DUNICODE /D_UNICODE /LD ^
+    /I"src" ^
     /Fo"build\\" ^
     /Fe"build\FaceGuardCredentialProvider.dll" ^
-    Dll.cpp CFaceGuardProvider.cpp CFaceGuardCredential.cpp helpers.cpp ^
-    /link /DEF:FaceGuardCredentialProvider.def ^
+    src\Dll.cpp src\CFaceGuardProvider.cpp src\CFaceGuardCredential.cpp src\helpers.cpp ^
+    /link /DEF:src\FaceGuardCredentialProvider.def ^
     ole32.lib uuid.lib advapi32.lib secur32.lib credui.lib crypt32.lib shlwapi.lib gdi32.lib user32.lib
 
 if errorlevel 1 (
@@ -29,9 +30,10 @@ if errorlevel 1 (
 
 if not exist build\vault mkdir build\vault
 cl /nologo /std:c++17 /O2 /EHsc /W4 /DUNICODE /D_UNICODE ^
+    /I"src" ^
     /Fo"build\vault\\" ^
     /Fe"build\FaceGuardVaultLink.exe" ^
-    FaceGuardVaultLink.cpp helpers.cpp ^
+    src\FaceGuardVaultLink.cpp src\helpers.cpp ^
     /link ^
     ole32.lib uuid.lib advapi32.lib secur32.lib credui.lib crypt32.lib shlwapi.lib user32.lib
 

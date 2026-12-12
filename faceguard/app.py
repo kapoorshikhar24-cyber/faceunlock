@@ -48,8 +48,8 @@ from .config import (
     set_pin_in_config,
     verify_pin_in_config,
 )
-from .engine import FaceEngine, assess_face_quality, normalize_face_crop
-from .eye_tracker import classify_head_pose
+from .engine import FaceEngine
+from .enrollment import EnrollmentManager
 from .logon_pipe import (
     LogonPipeServer,
     get_credential_provider_status,
@@ -66,20 +66,12 @@ from .platform_utils import (
     prevent_sleep,
     set_windows_startup,
 )
-from .profiles import ANGLE_STAGES, ProfileStore
+from .profiles import ProfileStore
 from .shield import BiometricLockShield, find_chromium_browser
 from .state import SecurityStateMachine
 from .web_server import FaceGuardHTTPServer
 
 _SECRET_KEYS = {"security_pin", "security_pin_hash", "security_pin_salt"}
-
-_ANGLE_HINTS = {
-    "center": "Look straight at the camera",
-    "left": "Look LEFT (turn head slightly left)",
-    "right": "Look RIGHT (turn head slightly right)",
-    "up": "Look UP (tilt chin slightly up)",
-    "down": "Look DOWN (tilt chin slightly down)",
-}
 
 
 class FaceGuardApp:
@@ -137,31 +129,13 @@ class FaceGuardApp:
         self._last_preview_ts = 0.0
         self._last_intruder_log_ts = 0.0
 
-        # Multi-angle user registration state handled inside the single detection loop
-        self._enroll_lock = threading.Lock()
-        self._enrolling = False
-        self._enroll_training = False
-        self._enroll_append = False
-        self._enroll_name = "Owner"
-        self._enroll_profile_id: str | None = None
-        self._enroll_pin: str | None = None
-        self._enroll_windows_account: str | None = None
-        self._enroll_stages: list[str] = list(ANGLE_STAGES)
-        self._enroll_stage_idx = 0
-        self._enroll_per_stage = 7
-        self._enroll_stage_samples: list[np.ndarray] = []
-        self._enroll_all_samples: list[np.ndarray] = []
-        self._enroll_completed_angles: list[str] = []
-        self._enroll_avatar_bgr: np.ndarray | None = None
-        self._enroll_started_at = 0.0
-        self._enroll_stage_started_at = 0.0
-        self._enroll_last_capture_at = 0.0
-        self._enroll_detected_pose = "center"
-        self._enroll_base_yaw = 0.0
-        self._enroll_base_pitch = 0.05
-        self._enroll_base_samples: list[tuple[float, float]] = []
-        self._enroll_hint = _ANGLE_HINTS["center"]
-        self._enroll_error = ""
+        self.enrollment = EnrollmentManager(
+            profile_store=self.profile_store,
+            on_status=self._set_status,
+            on_trained=self._on_enrollment_trained,
+            retrain_fn=self.engine.retrain_from_dataset,
+        )
+        self._enroll_lock = self.enrollment.lock
 
         self.shield = BiometricLockShield(base_url_provider=lambda: self.base_url)
         self.logon_pipe = LogonPipeServer(verify_callback=self.verify_for_logon_pipe)
@@ -253,28 +227,23 @@ class FaceGuardApp:
     def _public_config(self) -> dict[str, Any]:
         return {k: v for k, v in self.config.items() if k not in _SECRET_KEYS}
 
+    @property
+    def _enrolling(self) -> bool:
+        return self.enrollment.active
+
+    @_enrolling.setter
+    def _enrolling(self, value: bool) -> None:
+        self.enrollment.active = bool(value)
+
+    def _on_enrollment_trained(self, pin: str | None) -> None:
+        if pin:
+            with self._state_lock:
+                set_pin_in_config(self.config, pin)
+                save_config(self.config)
+        self.state_machine.reset_for_monitoring(time.monotonic())
+
     def _enrollment_status_locked(self) -> dict[str, Any]:
-        total_target = max(1, len(self._enroll_stages) * self._enroll_per_stage)
-        total_done = len(self._enroll_all_samples)
-        cur_stage = (
-            self._enroll_stages[self._enroll_stage_idx]
-            if self._enroll_stage_idx < len(self._enroll_stages)
-            else "done"
-        )
-        return {
-            "active": self._enrolling,
-            "name": self._enroll_name,
-            "stage_index": self._enroll_stage_idx,
-            "current_stage": cur_stage,
-            "stages": list(self._enroll_stages),
-            "stage_samples": len(self._enroll_stage_samples),
-            "stage_target": self._enroll_per_stage,
-            "completed_angles": list(self._enroll_completed_angles),
-            "detected_pose": self._enroll_detected_pose,
-            "progress_pct": min(100, int((total_done / total_target) * 100)),
-            "hint": self._enroll_hint,
-            "error": self._enroll_error,
-        }
+        return self.enrollment.status_dict()
 
     def get_status_payload(self) -> dict[str, Any]:
         with self._state_lock, self._enroll_lock:
@@ -434,9 +403,9 @@ class FaceGuardApp:
             self._pipe_auth_streak = 0
             self._last_pipe_auth = None
         with self._enroll_lock:
-            self._enrolling = False
-            self._enroll_stage_samples = []
-            self._enroll_all_samples = []
+            self.enrollment.active = False
+            self.enrollment.stage_samples = []
+            self.enrollment.all_samples = []
         self.engine.stop()
         prevent_sleep(False)
         with self._preview_cond:
@@ -454,60 +423,29 @@ class FaceGuardApp:
         windows_account: str | None = None,
     ) -> tuple[bool, str]:
         """Start guided multi-angle biometric registration for a user profile."""
-        clean_pin = pin.strip() if isinstance(pin, str) and pin.strip() else None
-        if clean_pin is not None and not is_valid_pin(clean_pin):
-            return False, "PIN must be 4-12 numeric digits"
 
-        chosen_stages = [str(s).strip().lower() for s in stages] if stages else list(ANGLE_STAGES)
-        chosen_stages = [s for s in chosen_stages if s in ANGLE_STAGES]
-        if not chosen_stages:
-            chosen_stages = list(ANGLE_STAGES)
+        def _ensure_cam() -> tuple[bool, str]:
+            if self.monitoring:
+                return True, "OK"
+            return self.start_monitoring()
 
-        with self._enroll_lock:
-            if self._enrolling:
-                return False, "Registration already in progress"
-            if not self.monitoring:
-                ok, msg = self.start_monitoring()
-                if not ok:
-                    return False, msg
+        def _before_start() -> None:
             self.shield.hide()
             self.state_machine.mark_unlocked(time.monotonic())
 
-            self._enrolling = True
-            self._enroll_training = False
-            self._enroll_append = bool(append)
-            self._enroll_name = (name or "Owner").strip()[:40] or "Owner"
-            self._enroll_profile_id = profile_id
-            self._enroll_pin = clean_pin
-            self._enroll_windows_account = windows_account.strip()[:80] if isinstance(windows_account, str) else None
-            self._enroll_stages = chosen_stages
-            self._enroll_stage_idx = 0
-            self._enroll_per_stage = 10 if len(chosen_stages) == 1 else (4 if append else 7)
-            self._enroll_stage_samples = []
-            self._enroll_all_samples = []
-            self._enroll_completed_angles = []
-            self._enroll_avatar_bgr = None
-            now = time.monotonic()
-            self._enroll_started_at = now
-            self._enroll_stage_started_at = now
-            self._enroll_last_capture_at = 0.0
-            self._enroll_detected_pose = chosen_stages[0]
-            self._enroll_base_yaw = 0.0
-            self._enroll_base_pitch = 0.05
-            self._enroll_base_samples = []
-            self._enroll_hint = _ANGLE_HINTS[chosen_stages[0]]
-            self._enroll_error = ""
-
-        self._set_status(f"REGISTERING {self._enroll_name.upper()} — {chosen_stages[0].upper()}", COLORS["warn"])
-        return True, self._enroll_hint
+        return self.enrollment.start(
+            name=name,
+            profile_id=profile_id,
+            pin=pin,
+            append=append,
+            stages=stages,
+            windows_account=windows_account,
+            ensure_camera_fn=_ensure_cam,
+            before_start_fn=_before_start,
+        )
 
     def cancel_enrollment(self) -> None:
-        with self._enroll_lock:
-            self._enrolling = False
-            self._enroll_stage_samples = []
-            self._enroll_all_samples = []
-            self._enroll_error = ""
-        self._set_status("REGISTRATION CANCELLED", COLORS["text_dim"])
+        self.enrollment.cancel()
 
     def toggle_profile_active(self, profile_id: str, active: bool) -> bool:
         if not self.profile_store.set_active(profile_id, active):
@@ -530,154 +468,7 @@ class FaceGuardApp:
         return True
 
     def _process_enrollment_frame(self, result, now: float) -> None:
-        with self._enroll_lock:
-            if not self._enrolling or self._enroll_training:
-                return
-
-            if now - self._enroll_started_at > 75.0:
-                self._enrolling = False
-                self._enroll_stage_samples = []
-                self._enroll_all_samples = []
-                self._enroll_error = "Registration timed out — ensure good lighting and try again."
-                play_chime("error")
-                self._set_status("❌ REGISTRATION TIMED OUT", COLORS["critical"])
-                return
-
-            if self._enroll_stage_idx >= len(self._enroll_stages):
-                return
-
-            target_angle = self._enroll_stages[self._enroll_stage_idx]
-            em = result.eye_metrics
-            if em is not None and em.detected:
-                if target_angle == "center" and (em.head_yaw != 0.0 or em.head_pitch != 0.0):
-                    self._enroll_base_samples.append((em.head_yaw, em.head_pitch))
-                    self._enroll_base_yaw = sum(p[0] for p in self._enroll_base_samples) / len(self._enroll_base_samples)
-                    self._enroll_base_pitch = sum(p[1] for p in self._enroll_base_samples) / len(self._enroll_base_samples)
-                if em.head_yaw == 0.0 and em.head_pitch == 0.0 and em.head_pose != "center":
-                    detected_pose = em.head_pose
-                else:
-                    detected_pose = classify_head_pose(
-                        em.head_yaw,
-                        em.head_pitch,
-                        self._enroll_base_yaw,
-                        self._enroll_base_pitch,
-                    )
-            else:
-                detected_pose = target_angle
-            self._enroll_detected_pose = detected_pose
-            stage_elapsed = now - self._enroll_stage_started_at
-
-            if (
-                result.camera_ok
-                and result.frame is not None
-                and result.num_faces == 1
-                and (now - self._enroll_last_capture_at) >= 0.09
-            ):
-                bx, by, bw, bh = result.boxes[0]
-                gray = cv2.cvtColor(result.frame, cv2.COLOR_BGR2GRAY)
-                crop = gray[by : by + bh, bx : bx + bw]
-                is_good, quality_msg, _sharp, _bright = assess_face_quality(crop)
-
-                pose_matches = (detected_pose == target_angle) or (stage_elapsed >= 4.0)
-                if not is_good:
-                    self._enroll_hint = f"{_ANGLE_HINTS[target_angle]} ({quality_msg})"
-                elif not pose_matches:
-                    self._enroll_hint = f"{_ANGLE_HINTS[target_angle]} (detected: {detected_pose.upper()})"
-                else:
-                    sample_crop = (
-                        result.aligned_crops[0].copy()
-                        if result.aligned_crops
-                        else normalize_face_crop(crop)
-                    )
-                    self._enroll_stage_samples.append(sample_crop)
-                    self._enroll_all_samples.append(sample_crop)
-                    self._enroll_last_capture_at = now
-                    self._enroll_hint = f"Capturing {target_angle.upper()} ({len(self._enroll_stage_samples)}/{self._enroll_per_stage})..."
-
-                    if target_angle == "center" and self._enroll_avatar_bgr is None:
-                        self._enroll_avatar_bgr = result.frame[by : by + bh, bx : bx + bw].copy()
-
-                    if len(self._enroll_stage_samples) >= self._enroll_per_stage:
-                        self._enroll_completed_angles.append(target_angle)
-                        self._enroll_stage_idx += 1
-                        self._enroll_stage_samples = []
-                        self._enroll_stage_started_at = now
-                        if self._enroll_stage_idx < len(self._enroll_stages):
-                            next_angle = self._enroll_stages[self._enroll_stage_idx]
-                            self._enroll_hint = _ANGLE_HINTS[next_angle]
-                            play_chime("lock")
-                            self._set_status(
-                                f"REGISTERING {self._enroll_name.upper()} — {next_angle.upper()}",
-                                COLORS["warn"],
-                            )
-            elif result.num_faces > 1:
-                self._enroll_hint = "Multiple faces detected — only one person should be in frame"
-            elif result.num_faces == 0:
-                self._enroll_hint = f"No face in frame — {_ANGLE_HINTS[target_angle]}"
-
-            if self._enroll_stage_idx >= len(self._enroll_stages):
-                samples = list(self._enroll_all_samples)
-                angles = list(self._enroll_completed_angles)
-                name = self._enroll_name
-                pid = self._enroll_profile_id
-                pin = self._enroll_pin
-                win_acct = self._enroll_windows_account
-                append_mode = self._enroll_append
-                avatar = None if self._enroll_avatar_bgr is None else self._enroll_avatar_bgr.copy()
-
-                self._enroll_training = True
-                self._enroll_hint = "Saving profile & training biometric model..."
-                threading.Thread(
-                    target=self._train_enrolled_samples,
-                    args=(name, pid, pin, samples, angles, avatar, append_mode, win_acct),
-                    daemon=True,
-                ).start()
-
-    def _train_enrolled_samples(
-        self,
-        name: str,
-        profile_id: str | None,
-        pin: str | None,
-        samples: list[np.ndarray],
-        angles: list[str],
-        avatar_bgr: np.ndarray | None,
-        append: bool,
-        windows_account: str | None = None,
-    ) -> None:
-        try:
-            if len(samples) < 10:
-                play_chime("error")
-                self._set_status("❌ REGISTRATION FAILED — TOO FEW SAMPLES", COLORS["critical"])
-                return
-
-            prof = self.profile_store.save_profile_samples(
-                name=name,
-                normalized_crops=samples,
-                angles=angles,
-                avatar_bgr=avatar_bgr,
-                profile_id=profile_id,
-                append=append,
-                windows_account=windows_account,
-            )
-            imgs, lbls = self.profile_store.collect_training_dataset()
-            ok = self.engine.retrain_from_dataset(imgs, lbls)
-            if ok:
-                if pin:
-                    with self._state_lock:
-                        set_pin_in_config(self.config, pin)
-                        save_config(self.config)
-                self.state_machine.reset_for_monitoring(time.monotonic())
-                play_chime("unlock")
-                self._set_status(f"✅ PROFILE '{prof.name.upper()}' REGISTERED (ALL ANGLES)!", COLORS["emerald"])
-            else:
-                play_chime("error")
-                self._set_status("❌ PROFILE TRAINING FAILED — TRY AGAIN", COLORS["critical"])
-        finally:
-            with self._enroll_lock:
-                self._enrolling = False
-                self._enroll_training = False
-                self._enroll_stage_samples = []
-                self._enroll_all_samples = []
+        self.enrollment.process_frame(result, now)
 
     def update_pin(self, raw_pin: str) -> tuple[bool, str]:
         cleaned = raw_pin.strip()
