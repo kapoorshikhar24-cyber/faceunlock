@@ -94,12 +94,18 @@ class FaceGuardRequestHandler(BaseHTTPRequestHandler):
         elif target.suffix == ".html":
             mime = "text/html; charset=utf-8"
             token = getattr(self.server.app, "api_token", "")
+            theme = "light"
+            cfg = getattr(self.server.app, "config", None)
+            if isinstance(cfg, dict):
+                t = str(cfg.get("theme", "light")).strip().lower()
+                theme = t if t in ("light", "dark") else "light"
+            text = data.decode("utf-8")
+            text = text.replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">', 1)
             if token:
-                text = data.decode("utf-8")
                 meta = f'<meta name="fg-token" content="{html.escape(token, quote=True)}">'
                 if "</head>" in text:
                     text = text.replace("</head>", f"  {meta}\n</head>", 1)
-                data = text.encode("utf-8")
+            data = text.encode("utf-8")
         elif not mime:
             mime = "application/octet-stream"
 
@@ -157,6 +163,7 @@ class FaceGuardRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/lock_status":
             state = app.shield.get_state()
             state["shutting_down"] = app.stop_event.is_set()
+            state["theme"] = app.config.get("theme", "light")
             self._send_json(state)
             return
         if path == "/api/cameras":

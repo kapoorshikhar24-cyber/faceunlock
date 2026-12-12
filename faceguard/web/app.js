@@ -10,6 +10,30 @@ let wizardTargetProfileId = null;
 let wizardAppendMode = false;
 let cachedProfiles = [];
 
+const _THEME_COLOR_MAP = {
+  "#00f5ff": "var(--accent)",
+  "#ffb800": "var(--warn)",
+  "#10b981": "var(--emerald)",
+  "#ff3b3b": "var(--critical)",
+  "#8b949e": "var(--text-dim)",
+};
+
+function themeColor(raw, fallback = "var(--accent)") {
+  if (!raw) return fallback;
+  return _THEME_COLOR_MAP[String(raw).trim().toLowerCase()] || raw;
+}
+
+function applyTheme(theme) {
+  const clean = theme === "dark" ? "dark" : "light";
+  document.documentElement.setAttribute("data-theme", clean);
+  try {
+    localStorage.setItem("fg_theme", clean);
+  } catch (_) {}
+  document.querySelectorAll("#themeSeg button").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.theme === clean);
+  });
+}
+
 function closeOnBackendExit() {
   if (closingWindow) return;
   closingWindow = true;
@@ -19,9 +43,9 @@ function closeOnBackendExit() {
     window.close();
   } catch (_) {}
   document.body.innerHTML =
-    '<div style="display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:#0b0f19;color:#e6edf3;font-family:Segoe UI,sans-serif;">' +
-    '<h2 style="color:#00f5ff;">FaceGuard Backend Closed</h2>' +
-    '<p style="color:#8b949e;font-size:13px;">The service has stopped. You may close this tab.</p></div>';
+    '<div style="display:flex;height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:var(--bg);color:var(--text);font-family:Segoe UI,sans-serif;">' +
+    '<h2 style="color:var(--accent);">FaceGuard Backend Closed</h2>' +
+    '<p style="color:var(--text-dim);font-size:13px;">The service has stopped. You may close this tab.</p></div>';
 }
 
 const fgToken = document.querySelector('meta[name="fg-token"]')?.content || "";
@@ -203,6 +227,7 @@ function attachStream(enable) {
 
 function applyConfigToControls(cfg) {
   if (!cfg) return;
+  applyTheme(cfg.theme || "light");
   document.querySelectorAll("#lockModeSeg button").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.mode === cfg.lock_mode);
   });
@@ -284,7 +309,10 @@ async function refreshStatus() {
 
     const st = el("statusText");
     st.textContent = data.status_text;
-    st.style.color = data.status_color;
+    st.style.color = themeColor(data.status_color, "var(--text-dim)");
+    if (data.config && data.config.theme) {
+      applyTheme(data.config.theme);
+    }
 
     currentMonitoring = !!data.monitoring;
     const btn = el("startStopBtn");
@@ -354,7 +382,7 @@ async function refreshStatus() {
     const overlay = el("windowLockOverlay");
     if (data.locked && data.shield_active) {
       const ls = data.lock_status || {};
-      const c = ls.verified ? "var(--emerald)" : ls.status_color || "var(--accent)";
+      const c = ls.verified ? "var(--emerald)" : themeColor(ls.status_color, "var(--accent)");
       el("overlayTitle").textContent = ls.is_intruder ? "🚨 SNOOPER / INTRUDER DETECTED!" : "🛡️ FACEGUARD BIOMETRIC LOCK";
       el("overlayTitle").style.color = ls.is_intruder ? "var(--critical)" : "var(--text)";
       el("overlayStatus").textContent = ls.status_text || "LOOK AT CAMERA TO UNLOCK";
@@ -412,6 +440,14 @@ async function refreshEvents() {
 }
 
 function wireControls() {
+  document.querySelectorAll("#themeSeg button").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const nextTheme = btn.dataset.theme === "dark" ? "dark" : "light";
+      applyTheme(nextTheme);
+      await savePartialConfig({ theme: nextTheme });
+    });
+  });
+
   document.querySelectorAll("#lockModeSeg button").forEach((btn) => {
     btn.addEventListener("click", async () => {
       document.querySelectorAll("#lockModeSeg button").forEach((b) => b.classList.remove("active"));

@@ -104,11 +104,27 @@
       }
     });
 
+    const _THEME_COLOR_MAP = {
+      "#00f5ff": "var(--accent)",
+      "#ffb800": "var(--warn)",
+      "#10b981": "var(--emerald)",
+      "#ff3b3b": "var(--critical)",
+      "#8b949e": "var(--text-dim)",
+    };
+
+    function themeColor(raw, fallback = "var(--accent)") {
+      if (!raw) return fallback;
+      return _THEME_COLOR_MAP[String(raw).trim().toLowerCase()] || raw;
+    }
+
     async function pollLock() {
       try {
         const res = await fetch("/api/lock_status", { cache: "no-store" });
         const st = await res.json();
         disconnectStrikes = 0;
+        if (st.theme) {
+          document.documentElement.setAttribute("data-theme", st.theme === "dark" ? "dark" : "light");
+        }
         if (st.shutting_down || !st.is_locked) {
           closeLockWindow();
           return;
@@ -116,9 +132,9 @@
         isIntruderLock = !!st.is_intruder;
         lockTitle.textContent = isIntruderLock ? "🚨 SNOOPER / INTRUDER DETECTED!" : "🛡️ FACEGUARD BIOMETRIC LOCK";
         lockTitle.style.color = isIntruderLock ? "var(--critical)" : "var(--text)";
+        const c = st.verified ? "var(--emerald)" : themeColor(st.status_color, "var(--accent)");
         lockStatus.textContent = st.status_text;
-        lockStatus.style.color = st.status_color;
-        const c = st.verified ? "var(--emerald)" : st.status_color;
+        lockStatus.style.color = c;
         ring.style.borderColor = c;
         sweep.style.borderTopColor = c;
         if (isIntruderLock && !pinBox.classList.contains("visible")) {

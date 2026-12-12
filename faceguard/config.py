@@ -57,6 +57,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "capture_width": 1280,
     "capture_height": 720,
     "capture_fps": 30,
+    "theme": "light",
 }
 
 
@@ -131,6 +132,9 @@ def sanitize_config(raw: dict[str, Any] | None) -> dict[str, Any]:
 
     mode = str(merged.get("lock_mode", "shield")).strip().lower()
     merged["lock_mode"] = mode if mode in ("shield", "hybrid", "native") else "shield"
+
+    theme = str(merged.get("theme", DEFAULT_CONFIG["theme"])).strip().lower()
+    merged["theme"] = theme if theme in ("light", "dark") else "light"
 
     if isinstance(merged.get("security_pin_hash"), str) and isinstance(merged.get("security_pin_salt"), str):
         merged.pop("security_pin", None)

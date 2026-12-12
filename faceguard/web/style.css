@@ -4,12 +4,48 @@
   --card-dark: #0e121b;
   --accent: #00f5ff;
   --accent-hov: #00c7d1;
+  --accent-contrast: #0b0f19;
+  --accent-soft: rgba(0, 245, 255, 0.12);
+  --accent-soft-hov: rgba(0, 245, 255, 0.22);
+  --accent-border: rgba(0, 245, 255, 0.4);
   --emerald: #10b981;
   --warn: #ffb800;
   --critical: #ff3b3b;
+  --danger-bg: #331a24;
+  --danger-bg-hov: #4d1f31;
   --text: #e6edf3;
   --text-dim: #8b949e;
   --border: #242b38;
+  --viewport-bg: #000000;
+  --backdrop: rgba(5, 7, 11, 0.8);
+  --lock-bg: #05070b;
+  --lock-overlay: rgba(5, 7, 11, 0.96);
+  --ring-shadow: 0 0 32px rgba(0, 245, 255, 0.25);
+}
+
+:root[data-theme="light"] {
+  --bg: #f4f7fb;
+  --card: #ffffff;
+  --card-dark: #eef2f7;
+  --accent: #0284c7;
+  --accent-hov: #0369a1;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(2, 132, 199, 0.1);
+  --accent-soft-hov: rgba(2, 132, 199, 0.18);
+  --accent-border: rgba(2, 132, 199, 0.35);
+  --emerald: #059669;
+  --warn: #d97706;
+  --critical: #dc2626;
+  --danger-bg: #fee2e2;
+  --danger-bg-hov: #fecaca;
+  --text: #0f172a;
+  --text-dim: #475569;
+  --border: #cbd5e1;
+  --viewport-bg: #e2e8f0;
+  --backdrop: rgba(15, 23, 42, 0.45);
+  --lock-bg: #f8fafc;
+  --lock-overlay: rgba(248, 250, 252, 0.96);
+  --ring-shadow: 0 8px 30px rgba(2, 132, 199, 0.18);
 }
 
 * {
@@ -82,6 +118,17 @@ body {
   border-color: rgba(255, 184, 0, 0.4);
 }
 
+.theme-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-top: 8px;
+}
+
+.theme-seg button {
+  padding: 4px 6px;
+  font-size: 11px;
+}
+
 .sidebar-scroll {
   flex: 1;
   overflow-y: auto;
@@ -132,7 +179,7 @@ body {
 
 .segmented button.active {
   background: var(--accent);
-  color: var(--bg);
+  color: var(--accent-contrast);
 }
 
 .row-field {
@@ -220,7 +267,7 @@ input[type="range"] {
 }
 
 .switch input:checked + .slider-toggle {
-  background: rgba(0, 245, 255, 0.2);
+  background: var(--accent-soft-hov);
   border-color: var(--accent);
 }
 
@@ -258,7 +305,7 @@ input[type="range"] {
   flex: 1;
 }
 .btn-accent-outline:hover:not(:disabled) {
-  background: rgba(0, 245, 255, 0.1);
+  background: var(--accent-soft);
 }
 
 .btn-emerald-outline {
@@ -287,18 +334,18 @@ input[type="range"] {
 }
 
 .btn-danger {
-  background: #331a24;
+  background: var(--danger-bg);
   border-color: var(--critical);
   color: var(--critical);
 }
 .btn-danger:hover {
-  background: #4d1f31;
+  background: var(--danger-bg-hov);
 }
 
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--bg);
+  color: var(--accent-contrast);
   font-size: 13px;
   padding: 11px;
 }
@@ -357,7 +404,7 @@ input[type="range"] {
 
 .viewport {
   flex: 1;
-  background: #000;
+  background: var(--viewport-bg);
   border: 1px solid var(--border);
   border-radius: 14px;
   position: relative;
@@ -373,6 +420,7 @@ input[type="range"] {
   height: 100%;
   object-fit: contain;
   display: none;
+  background: #000;
 }
 
 .viewport img.visible {
@@ -409,7 +457,7 @@ input[type="range"] {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(5, 7, 11, 0.8);
+  background: var(--backdrop);
   display: none;
   align-items: center;
   justify-content: center;
@@ -421,7 +469,7 @@ input[type="range"] {
 }
 
 #windowLockOverlay {
-  background: rgba(5, 7, 11, 0.96);
+  background: var(--lock-overlay);
   z-index: 80;
 }
 
@@ -473,8 +521,8 @@ input[type="range"] {
 }
 
 .btn-mini {
-  background: rgba(0, 245, 255, 0.12);
-  border: 1px solid rgba(0, 245, 255, 0.4);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   color: var(--accent);
   border-radius: 6px;
   padding: 3px 8px;
@@ -483,7 +531,7 @@ input[type="range"] {
   cursor: pointer;
 }
 .btn-mini:hover {
-  background: rgba(0, 245, 255, 0.22);
+  background: var(--accent-soft-hov);
 }
 
 .profiles-list {
@@ -704,7 +752,7 @@ input[type="range"] {
 
 /* Fullscreen Lock Page */
 body.lock-body {
-  background: #05070b;
+  background: var(--lock-bg);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -722,7 +770,7 @@ body.lock-body {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 32px rgba(0, 245, 255, 0.25);
+  box-shadow: var(--ring-shadow);
   margin-bottom: 26px;
 }
 

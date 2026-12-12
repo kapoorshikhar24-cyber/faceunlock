@@ -73,6 +73,7 @@ def test_sanitize_config_clamps_and_validates():
             "override_duration": 1,
             "lock_mode": "INVALID",
             "camera_index": -3,
+            "theme": "BLUE",
         }
     )
     assert cleaned["grace_period"] == 60
@@ -83,6 +84,8 @@ def test_sanitize_config_clamps_and_validates():
     assert cleaned["camera_index"] == 0
     assert cleaned["face_unlock_on_open"] is True
     assert cleaned["eye_tracking"] is True
+    assert cleaned["theme"] == "light"
+    assert sanitize_config({"theme": "dark"})["theme"] == "dark"
 
 
 def test_config_roundtrip_and_pin_hashing(tmp_path: Path):
@@ -297,10 +300,14 @@ def test_first_time_all_angle_registration_and_web_apis(tmp_path: Path, monkeypa
             urllib.request.urlopen(unauth_req, timeout=5)
         assert exc_info.value.code == 403
 
-        # HTML embeds session token meta tag
+        # HTML embeds session token meta tag and default light theme attribute
         with urllib.request.urlopen(f"{base_url}/", timeout=5) as resp:
             index_html = resp.read().decode("utf-8")
             assert f'content="{app.api_token}"' in index_html
+            assert 'data-theme="light"' in index_html
+        with urllib.request.urlopen(f"{base_url}/lock.html", timeout=5) as resp:
+            lock_html = resp.read().decode("utf-8")
+            assert 'data-theme="light"' in lock_html
 
         # Single-angle targeted enrollment via /api/enroll (Look Down, Look Up, Look Left)
         for angle_name, yaw, pitch in (("down", 0.0, 0.16), ("up", 0.0, -0.05), ("left", 0.16, 0.05)):
